@@ -1,0 +1,37 @@
+name: check-live
+on: workflow_dispatch
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Probe the live site
+        run: |
+          python3 - << 'PY'
+          import base64, json, subprocess, sys
+          def curl(args):
+              result = subprocess.run(["curl", "-sS", "--max-time", "40", "-D", "-", *args], capture_output=True)
+              out = result.stdout.decode("utf-8", "replace")
+              err = result.stderr.decode("utf-8", "replace")
+              print("CMD", " ".join(args[:2]), "code", result.returncode, "err", err[-200:])
+              return result.returncode, out
+          code, home = curl(["https://easyai.com.au/branded/"])
+          print("HOME_HAS_KEPT", "Kept" in home)
+          print("HOME_HAS_FLIP", 'id="flip"' in home)
+          print("HOME_INDEX", "Index of /branded/" in home)
+          print("HOME_SCRIPT", "app.js?v=5" in home)
+          code, script = curl(["https://easyai.com.au/branded/app.js?v=5"])
+          open("/tmp/live-app.js","w").write(script.split("\r\n\r\n",1)[-1])
+          check = subprocess.run(["node","--check","/tmp/live-app.js"], capture_output=True, text=True)
+          print("JS", "ok" if check.returncode==0 else check.stderr[-400])
+          print("JS_FLIP", "flipCamera" in script)
+          jpeg = "data:image/jpeg;base64," + base64.b64encode(bytes([0xFF,0xD8,0xFF,0xD9])).decode()
+          code, scan = curl(["-X","POST","https://easyai.com.au/branded/scan.php","-H","Content-Type: application/json","--data", json.dumps({"image": jpeg})])
+          body = scan.split("\r\n\r\n",1)[-1]
+          print("SCAN", body[:500])
+          code, brands = curl(["https://easyai.com.au/branded/brands.json"])
+          print("BRANDS_LEN", brands.count('"id"'))
+          if "Kept" not in home or check.returncode != 0:
+              sys.exit(1)
+          print("PROBE_DONE")
+          PY
