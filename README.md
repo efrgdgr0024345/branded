@@ -17,7 +17,12 @@ That share is company tax payable divided by the company’s Australian income, 
 
 Logo reading uses a server-side `XAI_API_KEY`. Nothing is drawn for a frame that does not match.
 
-## Loader
+## Live site
+
+[easyai.com.au/branded](https://easyai.com.au/branded/) serves `index.html`. The camera stays blank until a known logo is in the frame. `scan.php` reads that frame. Put the API key in `branded-private/xai.key`, one line, outside the site folder.
+
+Open `loader.php` and press **Update** after this homepage is published. Until then the address is only a file list.
+
 
 `loader.php` is the same kind of installer as the other sites. Upload that one file into an empty folder on the host, open it, and set a 6 to 12 digit PIN. It downloads this repository from GitHub. Open it again later and press Update. A backup is made first. `node_modules`, `.env`, and the PIN are left alone.
 

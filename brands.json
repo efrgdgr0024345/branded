@@ -1,0 +1,194 @@
+[
+  {
+    "id": "woolworths",
+    "name": "Woolworths",
+    "kind": "food",
+    "income": 59470797770,
+    "tax": 622390740,
+    "item": "2L milk",
+    "price": 3.3
+  },
+  {
+    "id": "coles",
+    "name": "Coles",
+    "kind": "food",
+    "income": 50137785750,
+    "tax": 414400507,
+    "item": "sourdough loaf",
+    "price": 4.5
+  },
+  {
+    "id": "aldi",
+    "name": "Aldi",
+    "kind": "food",
+    "income": 13972600030,
+    "tax": 204945162,
+    "item": "weekly shop",
+    "price": 86.0
+  },
+  {
+    "id": "endeavour",
+    "name": "Dan Murphy’s",
+    "kind": "food",
+    "income": 6898734972,
+    "tax": 23278363,
+    "item": "bottle of wine",
+    "price": 18.0
+  },
+  {
+    "id": "costco",
+    "name": "Costco",
+    "kind": "food",
+    "income": 5658261951,
+    "tax": 38938356,
+    "item": "bulk paper towels",
+    "price": 24.0
+  },
+  {
+    "id": "hungryjacks",
+    "name": "Hungry Jack’s",
+    "kind": "food",
+    "income": 2071775161,
+    "tax": 47229514,
+    "item": "Whopper meal",
+    "price": 16.95
+  },
+  {
+    "id": "myer",
+    "name": "Myer",
+    "kind": "clothing",
+    "income": 3174553122,
+    "tax": 10743797,
+    "item": "shirt",
+    "price": 69.0
+  },
+  {
+    "id": "uniqlo",
+    "name": "Uniqlo",
+    "kind": "clothing",
+    "income": 833240440,
+    "tax": 41200177,
+    "item": "crew tee",
+    "price": 29.9
+  },
+  {
+    "id": "nike",
+    "name": "Nike",
+    "kind": "clothing",
+    "income": 893961111,
+    "tax": 6488019,
+    "item": "running shoe",
+    "price": 180.0
+  },
+  {
+    "id": "adidas",
+    "name": "Adidas",
+    "kind": "clothing",
+    "income": 455336396,
+    "tax": 12479965,
+    "item": "track jacket",
+    "price": 130.0
+  },
+  {
+    "id": "lululemon",
+    "name": "Lululemon",
+    "kind": "clothing",
+    "income": 482457426,
+    "tax": 11451178,
+    "item": "leggings",
+    "price": 128.0
+  },
+  {
+    "id": "zara",
+    "name": "Zara",
+    "kind": "clothing",
+    "income": 403348427,
+    "tax": 12141988,
+    "item": "blazer",
+    "price": 129.0
+  },
+  {
+    "id": "hm",
+    "name": "H&M",
+    "kind": "clothing",
+    "income": 360980245,
+    "tax": 2121823,
+    "item": "cotton shirt",
+    "price": 35.0
+  },
+  {
+    "id": "countryroad",
+    "name": "Country Road",
+    "kind": "clothing",
+    "income": 1037521052,
+    "tax": 0,
+    "item": "knit",
+    "price": 149.0,
+    "note": "The Australian company reported no company tax payable that year."
+  },
+  {
+    "id": "hermes",
+    "name": "Hermès",
+    "kind": "luxury",
+    "income": 579800077,
+    "tax": 53790664,
+    "item": "silk scarf",
+    "price": 780.0
+  },
+  {
+    "id": "louisvuitton",
+    "name": "Louis Vuitton",
+    "kind": "luxury",
+    "income": 576641024,
+    "tax": 44356810,
+    "item": "small leather bag",
+    "price": 3200.0
+  },
+  {
+    "id": "chanel",
+    "name": "Chanel",
+    "kind": "luxury",
+    "income": 505589535,
+    "tax": 15500952,
+    "item": "lipstick",
+    "price": 68.0
+  },
+  {
+    "id": "rolex",
+    "name": "Rolex",
+    "kind": "luxury",
+    "income": 417341725,
+    "tax": 9020624,
+    "item": "steel sports watch",
+    "price": 14500.0,
+    "note": "Rolex Australia mostly sells to jewellers. The boutique price is often higher than the income the company books."
+  },
+  {
+    "id": "dior",
+    "name": "Dior",
+    "kind": "luxury",
+    "income": 240410358,
+    "tax": 14810600,
+    "item": "saddle bag",
+    "price": 5200.0
+  },
+  {
+    "id": "gucci",
+    "name": "Gucci",
+    "kind": "luxury",
+    "income": 292250468,
+    "tax": 6422086,
+    "item": "belt",
+    "price": 620.0
+  },
+  {
+    "id": "richemont",
+    "name": "Cartier",
+    "kind": "luxury",
+    "income": 589359192,
+    "tax": 11685946,
+    "item": "Love bracelet",
+    "price": 4800.0,
+    "note": "Cartier sits inside Richemont Australia, with the group’s other houses."
+  }
+]
