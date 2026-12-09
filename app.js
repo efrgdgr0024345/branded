@@ -193,6 +193,63 @@ function blobToDataUrl(blob) {
   });
 }
 
+const reel = new URLSearchParams(location.search).get("reel") === "1";
+const reelTags = [
+  { title: "WOOLWORTHS", item: "2L milk", price: "$3.30", box: [0.52, 0.12, 0.94, 0.55] },
+  { title: "NIKE", item: "running shoe", price: "$180", box: [0.08, 0.42, 0.46, 0.9] },
+  { title: "ROLEX", item: "steel sports watch", price: "$14,500", box: [0.28, 0.08, 0.86, 0.52] },
+  { title: "COLES", item: "sourdough loaf", price: "$4.50", box: [0.58, 0.5, 0.96, 0.92] },
+  { title: "ACME GROCERS", item: "tinned tomatoes", price: "$2.40", box: [0.18, 0.28, 0.74, 0.72] },
+];
+let reelIndex = 0;
+let reelCanvas = null;
+
+function paintReel() {
+  const tag = reelTags[reelIndex];
+  const ctx = reelCanvas.getContext("2d");
+  const w = reelCanvas.width;
+  const h = reelCanvas.height;
+  ctx.fillStyle = "#1c201c";
+  ctx.fillRect(0, 0, w, h);
+  const x = tag.box[0] * w;
+  const y = tag.box[1] * h;
+  const bw = (tag.box[2] - tag.box[0]) * w;
+  const bh = (tag.box[3] - tag.box[1]) * h;
+  ctx.fillStyle = "#f3efe4";
+  ctx.fillRect(x, y, bw, bh);
+  ctx.fillStyle = "#141612";
+  ctx.font = "600 42px sans-serif";
+  ctx.fillText(tag.title, x + 18, y + 56);
+  ctx.font = "28px sans-serif";
+  ctx.fillText(tag.item, x + 18, y + 100);
+  ctx.fillText(tag.price, x + 18, y + 140);
+}
+
+function nextReel() {
+  reelIndex = (reelIndex + 1) % reelTags.length;
+  paintReel();
+  report("reel", { frame: reelTags[reelIndex].title });
+}
+
+async function startReel() {
+  reelCanvas = document.createElement("canvas");
+  reelCanvas.width = 960;
+  reelCanvas.height = 540;
+  paintReel();
+  stream = reelCanvas.captureStream(8);
+  video.srcObject = stream;
+  await video.play().catch((err) => {
+    report("video-play", { name: err && err.name, message: err && err.message });
+  });
+  live = true;
+  video.classList.add("live");
+  blockedEl.hidden = true;
+  report("reel", { frame: reelTags[reelIndex].title });
+  window.setInterval(() => {
+    if (lock || busy) return;
+    nextReel();
+  }, 6000);
+}
 let stream = null;
 let cameras = [];
 let cameraIndex = 0;
@@ -280,6 +337,10 @@ async function refreshCameras() {
 }
 
 async function startCamera() {
+  if (reel) {
+    await startReel();
+    return;
+  }
   report("boot", {
     secure: window.isSecureContext,
     touch: navigator.maxTouchPoints || 0,
@@ -320,6 +381,10 @@ async function startCamera() {
 }
 
 async function flipCamera() {
+  if (reel) {
+    nextReel();
+    return;
+  }
   report("flip", { from: facing, cameras: cameras.length });
   if (cameras.length > 1) {
     cameraIndex = (cameraIndex + 1) % cameras.length;
