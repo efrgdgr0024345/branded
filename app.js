@@ -37,7 +37,7 @@ function setNote(text) {
   window.clearTimeout(noteTimer);
   noteEl.hidden = !text;
   noteEl.textContent = text || "";
-  if (text) noteTimer = window.setTimeout(() => setNote(""), 1600);
+  if (text) noteTimer = window.setTimeout(() => setNote(""), 5000);
 }
 
 function place(x, y) {
@@ -97,7 +97,20 @@ function draw() {
 }
 
 function escapeHtml(value) {
-  return String(value).replace(/[&<>"']/g, (ch) => ({ "&": "&", "<": "<", ">": ">", '"': """, "'": "&#39;" }[ch]));
+  return String(value).replace(/[&<>"']/g, (ch) => {
+    switch (ch) {
+      case "&":
+        return "\u0026amp;";
+      case "<":
+        return "\u0026lt;";
+      case ">":
+        return "\u0026gt;";
+      case '"':
+        return "\u0026quot;";
+      default:
+        return "\u0026#39;";
+    }
+  });
 }
 
 function nudge(dir) {
@@ -121,8 +134,15 @@ async function readBlob(blob) {
       body: JSON.stringify({ image }),
     });
     const result = await res.json();
+    if (result.ref) ref = result.ref;
+    report("scan-result", {
+      ok: Boolean(result.ok),
+      error: result.error || "",
+      brandId: result.hit && result.hit.brandId,
+      ref: result.ref || ref,
+    });
     if (!result.ok) {
-      setNote(result.error || "Could not read that.");
+      setNote((result.error || "Could not read that.") + (result.ref ? " · " + result.ref : ""));
       return;
     }
     const hit = result.hit;
@@ -137,6 +157,7 @@ async function readBlob(blob) {
       y: typeof hit.y === "number" ? hit.y : 0.45,
     };
   } catch (err) {
+    report("scan-throw", { message: err instanceof Error ? err.message : String(err) });
     setNote(err instanceof Error ? err.message : "Could not read that.");
   } finally {
     busy = false;
@@ -172,27 +193,167 @@ function blobToDataUrl(blob) {
   });
 }
 
+let stream = null;
+let cameras = [];
+let cameraIndex = 0;
+let facing = "environment";
+let ref = "";
+
+function report(step, detail) {
+  const payload = JSON.stringify({
+    step,
+    ref: ref || undefined,
+    detail,
+  });
+  fetch("log.php", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: payload,
+    keepalive: true,
+  })
+    .then((res) => res.json())
+    .then((body) => {
+      if (body && body.ref) ref = body.ref;
+    })
+    .catch(() => undefined);
+}
+
+function cameraHint(err) {
+  const name = err && err.name;
+  if (!window.isSecureContext) return "The camera needs the secure site address.";
+  if (name === "NotAllowedError" || name === "PermissionDeniedError") return "Camera blocked. Allow it in the browser, or add a photo.";
+  if (name === "NotFoundError" || name === "DevicesNotFoundError") return "No camera found. Add a photo instead.";
+  if (name === "NotReadableError") return "The camera is in use by another app.";
+  return "Camera did not start. Add a photo instead.";
+}
+
+function stopStream() {
+  if (!stream) return;
+  stream.getTracks().forEach((track) => track.stop());
+  stream = null;
+  live = false;
+  video.classList.remove("live");
+}
+
+async function attach(videoConstraints) {
+  stopStream();
+  const next = await navigator.mediaDevices.getUserMedia({
+    video: videoConstraints,
+    audio: false,
+  });
+  stream = next;
+  video.srcObject = next;
+  await video.play().catch((err) => {
+    report("video-play", { name: err && err.name, message: err && err.message });
+  });
+  live = true;
+  video.classList.add("live");
+  const track = next.getVideoTracks()[0];
+  const settings = track ? track.getSettings() : {};
+  facing = settings.facingMode || facing;
+  video.classList.toggle("mirror", facing === "user" || /front|user|facetime/i.test(track ? track.label : ""));
+  blockedEl.hidden = true;
+  report("camera-open", {
+    facing: settings.facingMode || null,
+    width: settings.width || video.videoWidth,
+    height: settings.height || video.videoHeight,
+    label: track ? track.label : "",
+    device: settings.deviceId ? String(settings.deviceId).slice(0, 8) : "",
+  });
+  return settings;
+}
+
+async function refreshCameras() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+  const devices = await navigator.mediaDevices.enumerateDevices();
+  cameras = devices.filter((device) => device.kind === "videoinput");
+  const current = stream && stream.getVideoTracks()[0] && stream.getVideoTracks()[0].getSettings().deviceId;
+  const found = cameras.findIndex((device) => device.deviceId === current);
+  if (found >= 0) cameraIndex = found;
+  report("cameras", {
+    count: cameras.length,
+    list: cameras.map((device) => ({
+      label: device.label || "unlabeled",
+      id: device.deviceId ? device.deviceId.slice(0, 8) : "",
+    })),
+  });
+}
+
 async function startCamera() {
+  report("boot", {
+    secure: window.isSecureContext,
+    touch: navigator.maxTouchPoints || 0,
+    width: window.innerWidth,
+    height: window.innerHeight,
+  });
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    report("camera-missing", {});
     blockedEl.hidden = false;
     return;
   }
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } },
-      audio: false,
-    });
-    video.srcObject = stream;
-    await video.play().catch(() => undefined);
-    live = true;
-    video.classList.add("live");
-    blockedEl.hidden = true;
-  } catch {
+  const tries = [
+    { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } },
+    { facingMode: { ideal: "user" }, width: { ideal: 1280 }, height: { ideal: 720 } },
+    true,
+  ];
+  let last = null;
+  for (const constraints of tries) {
+    try {
+      await attach(constraints);
+      last = null;
+      break;
+    } catch (err) {
+      last = err;
+      report("camera-fail", {
+        name: err && err.name,
+        message: err && err.message,
+        constraint: constraints === true ? "any" : constraints.facingMode,
+      });
+    }
+  }
+  if (!live) {
     blockedEl.hidden = false;
+    setNote(cameraHint(last));
+    return;
+  }
+  await refreshCameras();
+}
+
+async function flipCamera() {
+  report("flip", { from: facing, cameras: cameras.length });
+  if (cameras.length > 1) {
+    cameraIndex = (cameraIndex + 1) % cameras.length;
+    const next = cameras[cameraIndex];
+    try {
+      await attach({
+        deviceId: { exact: next.deviceId },
+        width: { ideal: 1280 },
+        height: { ideal: 720 },
+      });
+      return;
+    } catch (err) {
+      report("flip-fail", { name: err && err.name, message: err && err.message, label: next.label });
+    }
+  }
+  const nextFacing = facing === "user" ? "environment" : "user";
+  try {
+    await attach({ facingMode: { exact: nextFacing }, width: { ideal: 1280 }, height: { ideal: 720 } });
+  } catch (err) {
+    report("flip-fail", { name: err && err.name, message: err && err.message, facing: nextFacing });
+    setNote("Only one camera on this device.");
+    try {
+      await attach({ facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 720 } });
+    } catch {
+      blockedEl.hidden = !live;
+    }
   }
 }
 
-document.querySelector("#shutter").addEventListener("click", () => void readLive());
+document.querySelector("#shutter").addEventListener("click", () => {
+  report("shutter", { live, width: video.videoWidth, height: video.videoHeight, facing });
+  void readLive();
+});
+document.querySelector("#flip").addEventListener("click", () => void flipCamera());
 document.querySelector("#photo").addEventListener("click", () => fileEl.click());
 fileEl.addEventListener("change", () => {
   const file = fileEl.files && fileEl.files[0];
@@ -218,6 +379,14 @@ fetch("brands.json")
     brandById = Object.fromEntries(rows.map((brand) => [brand.id, brand]));
   })
   .catch(() => setNote("Could not load the company list."));
+
+window.addEventListener("error", (event) => {
+  report("window-error", { message: event.message, source: event.filename, line: event.lineno });
+});
+window.addEventListener("unhandledrejection", (event) => {
+  const reason = event.reason;
+  report("unhandled", { message: reason && reason.message ? reason.message : String(reason) });
+});
 
 ring.hidden = false;
 void startCamera();

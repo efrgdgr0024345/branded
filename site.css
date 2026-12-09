@@ -93,11 +93,12 @@ button:disabled { cursor: default; opacity: 0.6; }
   color: var(--paper);
 }
 
-#photo { width: 48px; height: 48px; background: rgba(28, 31, 26, 0.8); }
+#video.mirror { transform: scaleX(-1); }
+
+#photo, #flip { width: 48px; height: 48px; background: rgba(28, 31, 26, 0.8); }
 #shutter { width: 64px; height: 64px; background: var(--copper); }
-.spacer { width: 48px; height: 48px; }
-.dock svg { width: 26px; height: 26px; }
-#photo svg { width: 22px; height: 22px; }
+#shutter svg { width: 26px; height: 26px; }
+#photo svg, #flip svg { width: 22px; height: 22px; }
 
 #pin {
   position: absolute;

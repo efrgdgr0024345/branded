@@ -25,9 +25,11 @@
         <button id="shutter" type="button" aria-label="Look for a logo">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 3.2v2.2M12 18.6v2.2M3.2 12h2.2M18.6 12h2.2" stroke="currentColor" stroke-width="1.7"/></svg>
         </button>
-        <span class="spacer" aria-hidden="true"></span>
+        <button id="flip" type="button" aria-label="Switch camera">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10a4 4 0 0 1 0 8H8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M10 4L7 7l3 3M14 20l3-3-3-3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
       </div>
-      <input id="file" type="file" accept="image/*" capture="environment" hidden />
+      <input id="file" type="file" accept="image/*" hidden />
     </main>
     <script src="app.js"></script>
   </body>

@@ -1,14 +1,24 @@
 <?php
 declare(strict_types=1);
 
+require __DIR__ . '/log.php';
+
 header('Content-Type: application/json; charset=utf-8');
 header('X-Content-Type-Options: nosniff');
 header('Cache-Control: no-store');
 
+$ref = site_ref();
+
 function scan_fail(string $message, int $code = 400): void
 {
+    global $ref;
+    site_log($ref, 'scan.fail', [
+        'http' => $code,
+        'error' => $message,
+        'ip' => (string) ($_SERVER['REMOTE_ADDR'] ?? ''),
+    ]);
     http_response_code($code);
-    echo json_encode(['ok' => false, 'error' => $message], JSON_UNESCAPED_UNICODE);
+    echo json_encode(['ok' => false, 'error' => $message, 'ref' => $ref], JSON_UNESCAPED_UNICODE);
     exit;
 }
 
@@ -39,7 +49,13 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
 }
 
 $raw = file_get_contents('php://input');
-if (!is_string($raw) || strlen($raw) > 2200000) {
+$rawLen = is_string($raw) ? strlen($raw) : 0;
+site_log($ref, 'scan.start', [
+    'bytes' => $rawLen,
+    'ip' => (string) ($_SERVER['REMOTE_ADDR'] ?? ''),
+    'ua' => substr((string) ($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 180),
+]);
+if (!is_string($raw) || $rawLen > 2200000) {
     scan_fail('That frame is too large. Move closer and try again.');
 }
 $input = json_decode($raw, true);
@@ -56,6 +72,7 @@ if ((int) (microtime(true) * 1000) - $last < 2500) {
 file_put_contents($gate, (string) (int) (microtime(true) * 1000), LOCK_EX);
 
 $key = scan_key();
+site_log($ref, 'scan.key', ['present' => $key !== '']);
 if ($key === '') {
     scan_fail('Logo reading is not set up on this server yet.');
 }
@@ -64,6 +81,7 @@ $brands = json_decode((string) file_get_contents(__DIR__ . '/brands.json'), true
 if (!is_array($brands)) {
     scan_fail('The company list is missing.');
 }
+site_log($ref, 'scan.catalogue', ['brands' => count($brands)]);
 $known = [];
 $catalogue = [];
 foreach ($brands as $brand) {
@@ -115,6 +133,11 @@ $body = curl_exec($ch);
 $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
 $err = curl_error($ch);
 unset($ch);
+site_log($ref, 'scan.api', [
+    'http' => $code,
+    'curl' => $err,
+    'bytes' => is_string($body) ? strlen($body) : 0,
+]);
 if ($body === false || $code !== 200) {
     scan_fail('Could not read that frame.');
 }
@@ -141,9 +164,18 @@ if ($price !== null && ($price <= 0 || $price >= 1000000)) {
 $x = isset($hit['x']) && is_numeric($hit['x']) ? min(1, max(0, (float) $hit['x'])) : 0.5;
 $y = isset($hit['y']) && is_numeric($hit['y']) ? min(1, max(0, (float) $hit['y'])) : 0.45;
 $item = isset($hit['item']) && is_string($hit['item']) && trim($hit['item']) !== '' ? substr(trim($hit['item']), 0, 80) : 'this sale';
+site_log($ref, 'scan.hit', [
+    'brandId' => $brandId,
+    'item' => $item,
+    'priceAud' => $price,
+    'priceSeen' => !empty($hit['priceSeen']) && $price !== null,
+    'x' => $x,
+    'y' => $y,
+]);
 
 echo json_encode([
     'ok' => true,
+    'ref' => $ref,
     'hit' => [
         'brandId' => $brandId,
         'item' => $item,
