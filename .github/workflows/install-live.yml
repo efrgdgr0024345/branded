@@ -1,5 +1,11 @@
 name: install-live
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      pin:
+        description: One-time loader pin
+        required: true
+        type: string
 jobs:
   update:
     runs-on: ubuntu-latest
@@ -7,7 +13,7 @@ jobs:
     steps:
       - name: Install and check the live site
         env:
-          PIN: ${{ secrets.LOADER_PIN }}
+          PIN: ${{ inputs.pin }}
         run: |
           python3 - << 'PY'
           import os, re, subprocess, sys, tempfile
