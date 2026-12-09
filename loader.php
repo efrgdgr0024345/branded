@@ -11,7 +11,7 @@
  */
 declare(strict_types=1);
 
-const LOADER_VERSION = '2';
+const LOADER_VERSION = '3';
 const LOADER_REPO = 'efrgdgr0024345/branded';
 const LOADER_BRANCH = 'main';
 const LOADER_MAX_FILE = 30000000;
@@ -19,7 +19,40 @@ const LOADER_LOCK_SECONDS = 900;
 const LOADER_MAX_FAILS = 8;
 
 ini_set('display_errors', '0');
-error_reporting(E_ALL);
+ini_set('log_errors', '1');
+error_reporting(E_ALL & ~E_DEPRECATED & ~E_USER_DEPRECATED);
+
+function loader_log(string $message): void
+{
+    $dir = loader_private_dir();
+    $path = $dir . '/loader.log';
+    if (is_file($path) && filesize($path) > 200000) {
+        $tail = file_get_contents($path, false, null, -80000);
+        if (is_string($tail)) {
+            file_put_contents($path, $tail, LOCK_EX);
+        }
+    }
+    $line = date('c') . ' v' . LOADER_VERSION . ' php' . PHP_VERSION . ' ' . $message . "\n";
+    @file_put_contents($path, $line, FILE_APPEND | LOCK_EX);
+}
+
+function loader_log_path(): string
+{
+    return loader_private_dir() . '/loader.log';
+}
+
+function loader_recent_log(int $max = 40): array
+{
+    $path = loader_log_path();
+    if (!is_file($path)) {
+        return [];
+    }
+    $raw = file($path, FILE_IGNORE_NEW_LINES);
+    if (!is_array($raw)) {
+        return [];
+    }
+    return array_slice($raw, -$max);
+}
 
 function loader_h($value): string
 {
@@ -356,6 +389,7 @@ function loader_curl(string $url, $outHandle, array $headers): array
     $err = curl_error($ch);
     unset($ch);
     $host = (string) parse_url($final, PHP_URL_HOST);
+    loader_log('GET ' . $host . ' HTTP ' . $code . ($err !== '' ? ' error=' . $err : '') . ' url=' . $final);
     $allowed = ['github.com', 'codeload.github.com', 'api.github.com'];
     if (!$ok || !in_array($host, $allowed, true)) {
         throw new RuntimeException('Could not reach GitHub' . ($err !== '' ? ' (' . $err . ')' : '.'));
@@ -598,13 +632,28 @@ function loader_sync(bool $apply, bool $includeJunk, bool $deleteExtra): array
             if ($apply) {
                 $tmp = $dest . '.loader-tmp';
                 if (file_put_contents($tmp, $remote) === false) {
+                    loader_log('write failed ' . $rel);
                     throw new RuntimeException('Stopped. Could not write ' . $rel . '. Restore the backup if the site looks wrong.');
                 }
-                if (!rename($tmp, $dest)) {
+                $replaced = rename($tmp, $dest);
+                if (!$replaced && copy($tmp, $dest)) {
+                    $replaced = true;
                     @unlink($tmp);
+                    loader_log('rename failed, copied ' . $rel);
+                }
+                if (!$replaced) {
+                    @unlink($tmp);
+                    loader_log('replace failed ' . $rel);
                     throw new RuntimeException('Stopped. Could not replace ' . $rel . '. Restore the backup if the site looks wrong.');
                 }
                 @chmod($dest, 0644);
+                if (function_exists('opcache_invalidate')) {
+                    opcache_invalidate($dest, true);
+                }
+                if ($rel === 'loader.php' && function_exists('opcache_reset')) {
+                    @opcache_reset();
+                    loader_log('replaced loader.php and cleared opcache');
+                }
             }
             $written[] = $rel;
         }
@@ -651,6 +700,7 @@ function loader_sync(bool $apply, bool $includeJunk, bool $deleteExtra): array
         $verb = $apply ? 'Updated' : 'Preview';
         $title = $verb . ': ' . $added . ' added, ' . $changed . ' changed, ' . $same . ' already the same, '
             . $skipped . ' left untouched' . ($removed ? ', ' . $removed . ' removed' : '') . '.';
+        loader_log($title . ($lines ? ' | ' . implode('; ', array_slice($lines, 0, 12)) : ''));
         return ['title' => $title, 'lines' => $lines];
     } finally {
         if ($opened instanceof ZipArchive) {
@@ -808,6 +858,7 @@ function loader_handle_post(?array $pin): void
         }
         loader_fail('Unknown action.');
     } catch (Throwable $e) {
+        loader_log('FAILED ' . $e->getMessage() . ' at ' . $e->getFile() . ':' . $e->getLine());
         loader_fail($e->getMessage());
     }
 }
@@ -922,21 +973,34 @@ function loader_render(?array $pin): void
                 . '<div class="row"><button type="submit">Update</button></div></form>';
         }
     } catch (Throwable $e) {
+        loader_log('status failed ' . $e->getMessage());
         $statusHtml = '<p class="bad">' . loader_h($e->getMessage()) . '</p>';
         $updateHtml = '<form method="post">' . loader_field($csrf)
             . '<input type="hidden" name="action" value="update">'
             . '<div class="row"><button type="submit">Update</button></div></form>';
     }
 
+    $logHtml = '';
+    $recent = loader_recent_log();
+    if ($recent) {
+        $logHtml = '<div class="card"><h2>Log</h2><ul>';
+        foreach ($recent as $line) {
+            $logHtml .= '<li>' . loader_h($line) . '</li>';
+        }
+        $logHtml .= '</ul><p class="muted">Also written to the private folder as loader.log, outside the site when the host allows it.</p></div>';
+    }
+
     $body = $flash
         . '<div class="card"><h2>GitHub</h2>' . $statusHtml . $updateHtml
         . '<p class="muted">A backup zip is made automatically before files are replaced. node_modules, .env, and the PIN stay on the server.</p>'
         . '<form method="post">' . loader_field($csrf) . '<input type="hidden" name="action" value="logout">'
-        . '<button class="secondary" type="submit">Sign out</button></form></div>';
+        . '<button class="secondary" type="submit">Sign out</button></form></div>'
+        . $logHtml;
     loader_page('Branded loader', $body);
 }
 
 loader_session();
+loader_log(($_SERVER['REQUEST_METHOD'] ?? 'GET') . ' ' . (string) ($_POST['action'] ?? (isset($_GET['download']) ? 'download' : 'page')));
 if (isset($_GET['download'])) {
     loader_handle_download();
 }
