@@ -1,6 +1,12 @@
 DirectoryIndex index.html
 Options -Indexes
 
+<IfModule mod_headers.c>
+  <FilesMatch "\.(html|js|css|php)$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+</IfModule>
+
 <FilesMatch "\.(log|key)$">
   <IfModule mod_authz_core.c>
     Require all denied
