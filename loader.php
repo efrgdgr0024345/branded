@@ -354,7 +354,7 @@ function loader_curl(string $url, $outHandle, array $headers): array
     $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
     $final = (string) curl_getinfo($ch, CURLINFO_EFFECTIVE_URL);
     $err = curl_error($ch);
-    curl_close($ch);
+    unset($ch);
     $host = (string) parse_url($final, PHP_URL_HOST);
     $allowed = ['github.com', 'codeload.github.com', 'api.github.com'];
     if (!$ok || !in_array($host, $allowed, true)) {
