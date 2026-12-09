@@ -1,0 +1,75 @@
+name: install-live
+on: workflow_dispatch
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Install and check the live site
+        env:
+          PIN: ${{ secrets.LOADER_PIN }}
+        run: |
+          python3 - << 'PY'
+          import os, re, subprocess, sys, tempfile
+          pin = os.environ.get("PIN") or ""
+          if not pin:
+              sys.exit("no pin secret")
+          jar = tempfile.mktemp()
+          base = "https://easyai.com.au/branded/loader.php"
+
+          def curl(args, check=True):
+              cmd = ["curl", "-fsS", "--max-time", "180", "-c", jar, "-b", jar, *args]
+              result = subprocess.run(cmd, capture_output=True)
+              if check and result.returncode != 0:
+                  sys.stderr.write(result.stderr.decode()[-500:])
+                  sys.exit(result.returncode)
+              return result.stdout.decode("utf-8", "replace"), result.stderr.decode("utf-8", "replace")
+
+          def csrf_of(html):
+              match = re.search(r'name="csrf" value="([^"]+)"', html)
+              return match.group(1) if match else ""
+
+          def text_of(html):
+              text = re.sub(r"<[^>]+>", " ", html)
+              return re.sub(r"\s+", " ", text).strip()
+
+          page, _ = curl([base])
+          token = csrf_of(page)
+          print("login form", "Enter PIN" in text_of(page), "csrf", len(token))
+          curl([
+              "-o", "/tmp/login.out", "-D", "/tmp/login.hdr",
+              "-X", "POST", base,
+              "--data-urlencode", "csrf=" + token,
+              "--data-urlencode", "action=login",
+              "--data-urlencode", "pin=" + pin,
+          ], check=False)
+          page, _ = curl([base])
+          body = text_of(page)
+          print("AFTER LOGIN:", body[:1200])
+          token = csrf_of(page)
+          if "Enter PIN" in body or "Wrong PIN" in body:
+              print("not signed in")
+              sys.exit(1)
+          if "Up to date" not in body:
+              curl([
+                  "-o", "/tmp/update.out", "-D", "/tmp/update.hdr",
+                  "-X", "POST", base,
+                  "--data-urlencode", "csrf=" + token,
+                  "--data-urlencode", "action=update",
+              ], check=False)
+              page, _ = curl([base])
+              print("AFTER UPDATE:", text_of(page)[:1500])
+          else:
+              print("already current")
+          home, err = curl(["-D", "-", "https://easyai.com.au/branded/"], check=False)
+          print("HOME:", text_of(home)[:800] or err[-300:])
+          script, _ = curl(["https://easyai.com.au/branded/app.js?v=5"])
+          open("/tmp/live-app.js", "w").write(script)
+          check = subprocess.run(["node", "--check", "/tmp/live-app.js"], capture_output=True, text=True)
+          print("JS", "ok" if check.returncode == 0 else check.stderr)
+          if "Kept" not in home and "shutter" not in home:
+              sys.exit("homepage is not the camera")
+          if check.returncode != 0:
+              sys.exit(1)
+          print("LIVE OK")
+          PY
